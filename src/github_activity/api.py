@@ -6,6 +6,7 @@ import re
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
 from typing import Any
 
 API_URL = "https://api.github.com/users/{username}/events"
@@ -38,6 +39,17 @@ def _build_request(username: str, per_page: int, token: str | None) -> urllib.re
     return urllib.request.Request(url, headers=headers)
 
 
+def _rate_limit_message(headers: Any) -> str:
+    """Construit le message d'erreur, avec l'heure de reset si elle est connue."""
+    base = "Limite de requetes GitHub atteinte."
+    reset = headers.get("X-RateLimit-Reset")
+    # L'en-tete contient un timestamp epoch (UTC) : on l'affiche en heure locale.
+    if reset and str(reset).isdigit():
+        local = datetime.fromtimestamp(int(reset)).strftime("%H:%M")
+        return f"{base} Reessaie apres {local} ou definis GITHUB_TOKEN."
+    return f"{base} Reessaie plus tard ou definis GITHUB_TOKEN."
+
+
 def fetch_events(
     username: str,
     per_page: int = 30,
@@ -56,9 +68,7 @@ def fetch_events(
         if error.code == 404:
             raise UserNotFound(f"Utilisateur GitHub introuvable : {username}") from error
         if error.code in (403, 429) and error.headers.get("X-RateLimit-Remaining") == "0":
-            raise RateLimitExceeded(
-                "Limite de requetes GitHub atteinte. Reessaie plus tard ou definis GITHUB_TOKEN."
-            ) from error
+            raise RateLimitExceeded(_rate_limit_message(error.headers)) from error
         raise GitHubError(f"L'API GitHub a repondu {error.code} ({error.reason}).") from error
     except urllib.error.URLError as error:
         raise GitHubError(f"Impossible de joindre l'API GitHub : {error.reason}") from error

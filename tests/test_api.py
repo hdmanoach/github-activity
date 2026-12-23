@@ -92,7 +92,17 @@ def test_fetch_events_rate_limit(monkeypatch):
     error = urllib.error.HTTPError("url", 403, "Forbidden", headers, None)
     patch_urlopen(monkeypatch, error=error)
 
-    with pytest.raises(RateLimitExceeded):
+    with pytest.raises(RateLimitExceeded, match="plus tard"):
+        fetch_events("octocat")
+
+
+def test_fetch_events_rate_limit_mentions_reset_time(monkeypatch):
+    # Avec l'en-tete de reset, le message indique l'heure au lieu de "plus tard".
+    headers = {"X-RateLimit-Remaining": "0", "X-RateLimit-Reset": "1893456000"}
+    error = urllib.error.HTTPError("url", 403, "Forbidden", headers, None)
+    patch_urlopen(monkeypatch, error=error)
+
+    with pytest.raises(RateLimitExceeded, match="Reessaie apres"):
         fetch_events("octocat")
 
 
